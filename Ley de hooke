@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simulación de la Ley de Hooke</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #f8f9fa;
+      color: #222;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    header {
+      text-align: center;
+      margin-top: 20px;
+    }
+    #sim-container {
+      display: flex;
+      flex-direction: row;
+      gap: 20px;
+      margin: 20px;
+      align-items: flex-start;
+    }
+    canvas {
+      border: 1px solid #ccc;
+      background: white;
+      border-radius: 8px;
+    }
+    .panel {
+      background: white;
+      border-radius: 8px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.1);
+      padding: 15px;
+      width: 260px;
+    }
+    label {
+      font-size: 14px;
+      display: block;
+      margin-top: 10px;
+    }
+    input[type=range] {
+      width: 100%;
+    }
+    .info {
+      background: #eef2f7;
+      padding: 10px;
+      border-radius: 8px;
+      margin-top: 15px;
+      font-size: 14px;
+    }
+    .buttons {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    button {
+      background-color: #1e88e5;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 12px;
+      cursor: pointer;
+      font-size: 14px;
+      transition: background 0.2s;
+    }
+    button:hover {
+      background-color: #1565c0;
+    }
+    #chart {
+      width: 500px;
+      height: 300px;
+      background: white;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+    }
+    #chartMessage {
+      font-style: italic;
+      color: #555;
+      margin-top: 100px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Simulación de la Ley de Hooke</h1>
+    <p>Arrastra la masa o usa los controles para modificar los valores. Observa cómo cambia la fuerza y la deformación.</p>
+  </header>
+
+  <div id="sim-container">
+    <canvas id="sim" width="300" height="400"></canvas>
+
+    <div class="panel">
+      <label for="k">Constante elástica k (N/m): <span id="kVal">200</span></label>
+      <input type="range" id="k" min="10" max="1000" value="200">
+
+      <label for="m">Masa (kg): <span id="mVal">1.0</span></label>
+      <input type="range" id="m" min="0.1" max="10" step="0.1" value="1.0">
+
+      <label for="d">Amortiguamiento: <span id="dVal">0.05</span></label>
+      <input type="range" id="d" min="0" max="0.5" step="0.01" value="0.05">
+
+      <div class="buttons">
+        <button id="pauseBtn">Pausar</button>
+        <button id="resetBtn">Reiniciar</button>
+        <button id="toggleChartBtn">Ocultar gráfica</button>
+        <button id="stopEqBtn">Detener en equilibrio</button>
+      </div>
+
+      <div class="info">
+        <p><b>Deformación (x):</b> <span id="x">0.00</span> m</p>
+        <p><b>Fuerza (F):</b> <span id="F">0.00</span> N</p>
+        <p><b>Energía (E):</b> <span id="E">0.00</span> J</p>
+      </div>
+    </div>
+
+    <div id="chartContainer">
+      <canvas id="chart"></canvas>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('sim');
+    const ctx = canvas.getContext('2d');
+    const chartContainer = document.getElementById('chartContainer');
+    let chart = document.getElementById('chart');
+    let cctx = chart.getContext('2d');
+
+    let k = 200, m = 1.0, d = 0.05;
+    let y = 200, v = 0, eq = 150, dragging = false;
+    const pxPerM = 150;
+    let paused = false;
+    let chartVisible = true;
+
+    function drawSpring(top, bottom) {
+      ctx.beginPath();
+      ctx.moveTo(150, top);
+      let coils = 12;
+      let amp = 10;
+      let dy = (bottom - top) / coils;
+      for (let i = 1; i <= coils; i++) {
+        let x = 150 + (i % 2 === 0 ? -amp : amp);
+        let y = top + dy * i;
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = '#1e88e5';
+      drawSpring(30, y - 20);
+
+      ctx.fillStyle = '#1565c0';
+      ctx.fillRect(125, y - 20, 50, 40);
+
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center';
+      ctx.fillText(m.toFixed(1) + ' kg', 150, y + 5);
+    }
+
+    function step() {
+      if (!paused) {
+        if (!dragging) {
+          const x_m = (y - eq) / pxPerM;
+          const F_spring = -k * x_m;
+          const F_damp = -d * v;
+          const a = (F_spring + F_damp) / m;
+          v += a * 0.02;
+          y += v * 0.02 * pxPerM;
+        }
+        draw();
+        const x_m = (y - eq) / pxPerM;
+        const F = k * x_m;
+        const E = 0.5 * k * x_m * x_m;
+        document.getElementById('x').textContent = x_m.toFixed(2);
+        document.getElementById('F').textContent = F.toFixed(2);
+        document.getElementById('E').textContent = E.toFixed(2);
+
+        if (chartVisible) updateChart(x_m, F);
+      }
+      requestAnimationFrame(step);
+    }
+
+    let points = [];
+    function updateChart(x, F) {
+      points.push({x, F});
+      if (points.length > 200) points.shift();
+      cctx.clearRect(0, 0, chart.width, chart.height);
+      cctx.beginPath();
+      cctx.moveTo(0, chart.height - (points[0].F + 150) * 0.8);
+      for (let i = 1; i < points.length; i++) {
+        let px = (i / 200) * chart.width;
+        let py = chart.height - (points[i].F + 150) * 0.8;
+        cctx.lineTo(px, py);
+      }
+      cctx.strokeStyle = '#ff5722';
+      cctx.stroke();
+    }
+
+    document.getElementById('k').oninput = e => {
+      k = +e.target.value;
+      document.getElementById('kVal').textContent = k;
+    };
+    document.getElementById('m').oninput = e => {
+      m = +e.target.value;
+      document.getElementById('mVal').textContent = m.toFixed(1);
+    };
+    document.getElementById('d').oninput = e => {
+      d = +e.target.value;
+      document.getElementById('dVal').textContent = d.toFixed(2);
+    };
+
+    document.getElementById('pauseBtn').onclick = () => {
+      paused = !paused;
+      document.getElementById('pauseBtn').textContent = paused ? 'Reanudar' : 'Pausar';
+    };
+
+    document.getElementById('resetBtn').onclick = () => {
+      y = 200; v = 0; points = [];
+      paused = false;
+      document.getElementById('pauseBtn').textContent = 'Pausar';
+    };
+
+    document.getElementById('toggleChartBtn').onclick = () => {
+      chartVisible = !chartVisible;
+      const btn = document.getElementById('toggleChartBtn');
+      if (chartVisible) {
+        chartContainer.innerHTML = '<canvas id=\"chart\" width=\"500\" height=\"300\"></canvas>';
+        chart = chartContainer.querySelector('canvas');
+        cctx = chart.getContext('2d');
+        btn.textContent = 'Ocultar gráfica';
+      } else {
+        chartContainer.innerHTML = '<p id=\"chartMessage\">Gráfica oculta</p>';
+        btn.textContent = 'Mostrar gráfica';
+      }
+    };
+
+    document.getElementById('stopEqBtn').onclick = () => {
+      y = eq;
+      v = 0;
+      points = [];
+      if (chartVisible) {
+        cctx.clearRect(0, 0, chart.width, chart.height);
+      }
+    };
+
+    canvas.addEventListener('mousedown', e => {
+      if (e.offsetY > y - 20 && e.offsetY < y + 20) dragging = true;
+    });
+    window.addEventListener('mouseup', () => dragging = false);
+    window.addEventListener('mousemove', e => {
+      if (dragging) y = e.offsetY;
+    });
+
+    step();
+  </script>
+</body>
+</html>
